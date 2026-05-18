@@ -1,0 +1,165 @@
+# ============================================================
+# ScanPort-OPS Benchmark — Configuration
+# Version: 1.0  |  University of Luxembourg
+# ============================================================
+
+benchmark:
+  name: ScanPort-OPS-Benchmark
+  version: 1.0
+  description: >
+    Controlled operational benchmark for evaluating event-sourced digital
+    twins under realistic scan noise and operational perturbations.
+
+# ------------------------------------------------------------
+# Reproducibility
+# All random processes use these seeds for deterministic output.
+# ------------------------------------------------------------
+reproducibility:
+  random_seed: 42
+  numpy_seed: 42
+
+# ------------------------------------------------------------
+# Simulation Parameters
+# ------------------------------------------------------------
+simulation:
+  start_datetime: "2026-01-01T00:00:00"
+  duration_days: 30
+  num_zones: 20
+  num_cargo: 60000           # Produces ~400K–450K total events
+  snapshot_interval_minutes: 30
+
+# ------------------------------------------------------------
+# Zone Layout
+# ------------------------------------------------------------
+zones:
+  capacity:
+    min: 50
+    max: 300
+  adjacency:
+    type: random_graph
+    connectivity_probability: 0.25
+
+# ------------------------------------------------------------
+# Cargo Types
+# Each type has its own arrival rate and dwell distribution.
+# ------------------------------------------------------------
+cargo:
+  size_weight:
+    min: 0.5
+    max: 2.0
+
+  types:
+    BULK:
+      arrival_lambda_per_hour: 8
+      dwell_mean_hours: 48
+      dwell_std_hours: 12
+
+    CONTAINER:
+      arrival_lambda_per_hour: 5
+      dwell_mean_hours: 72
+      dwell_std_hours: 18
+
+    HAZMAT:
+      arrival_lambda_per_hour: 2
+      dwell_mean_hours: 24
+      dwell_std_hours: 6
+
+    EXPRESS:
+      arrival_lambda_per_hour: 3
+      dwell_mean_hours: 12
+      dwell_std_hours: 4
+
+# ------------------------------------------------------------
+# State Machine — valid cargo lifecycle transitions
+# ------------------------------------------------------------
+state_machine:
+  valid_transitions:
+    ARRIVE:   ["STORE"]
+    STORE:    ["MOVE", "HOLD", "PICK"]
+    MOVE:     ["MOVE", "PICK"]
+    HOLD:     ["MOVE", "PICK"]
+    PICK:     ["DISPATCH"]
+    DISPATCH: []
+
+# ------------------------------------------------------------
+# Events
+# ------------------------------------------------------------
+events:
+  average_moves_per_cargo: 2
+  max_moves_per_cargo: 4
+  activities:
+    - ARRIVE
+    - STORE
+    - MOVE
+    - PICK
+    - DISPATCH
+    - HOLD
+    - AUDIT
+
+# ------------------------------------------------------------
+# Noise Model
+# Applied on top of clean events to produce the noisy dataset.
+# ------------------------------------------------------------
+noise:
+  missing_scan_probability: 0.10   # Fraction of events dropped entirely
+  misscan_probability: 0.03        # Fraction of events with wrong zone
+  delay_distribution:
+    type: exponential
+    mean_minutes: 15               # Mean timestamp shift in minutes
+
+# ------------------------------------------------------------
+# Anomaly Injection
+# 5% of cargo units are assigned one of four anomaly types.
+# ------------------------------------------------------------
+anomalies:
+  injection_rate: 0.05
+
+  types:
+    STUCK:
+      # Cargo dispatch delayed by this multiplier of the normal dwell time
+      dwell_multiplier_threshold: 2.0
+
+    PINGPONG:
+      # Cargo bounces between zones; min repetitions before flag fires
+      min_repetitions: 3
+
+    AFTERHOURS:
+      # All movements forced into restricted hours window
+      start_hour: 1
+      end_hour: 4
+
+    PHANTOM:
+      # Cargo DISPATCH event is suppressed (cargo disappears)
+      remove_dispatch_probability: 0.5
+
+# ------------------------------------------------------------
+# Evaluation Tasks & Metrics
+# ------------------------------------------------------------
+evaluation:
+  tasks:
+    - occupancy_estimation
+    - cargo_visibility
+    - anomaly_detection
+
+  metrics:
+    occupancy:
+      - MAE
+      - RMSE
+      - NRMSE
+      - R2
+      - SMAPE
+
+    anomaly_detection:
+      - Precision_at_k
+      - Recall
+      - AUROC
+
+# ------------------------------------------------------------
+# Output Paths
+# ------------------------------------------------------------
+dataset_output:
+  clean_events_file:             "data/raw/scanport_clean_events.csv"
+  noisy_events_file:             "data/raw/scanport_noisy_events.csv"
+  occupancy_ground_truth_file:   "data/ground_truth/occupancy_ground_truth.csv"
+  cargo_state_ground_truth_file: "data/ground_truth/cargo_state_ground_truth.csv"
+  anomaly_labels_file:           "data/anomaly_labels.csv"
